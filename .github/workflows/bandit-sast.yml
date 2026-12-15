@@ -1,0 +1,41 @@
+name: Bandit Security Analysis (Python AST SAST)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  bandit:
+    name: Bandit Security Audit & SARIF Ingestion
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install Bandit & SARIF Formatter
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit bandit-sarif-formatter
+      - name: Run Bandit Security Scan
+        run: bandit -r . -f sarif -o bandit-results.sarif --exit-zero
+      - name: Upload Bandit SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: bandit-results.sarif
+          category: "Bandit Python SAST"

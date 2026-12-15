@@ -1,0 +1,35 @@
+name: CI Verify
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: CI Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Compile-check Python sources
+        run: python -m compileall -q .
+      - name: Run unit tests if present
+        run: |
+          if ls test_*.py *_test.py tests/test_*.py 1>/dev/null 2>&1; then
+            python -m unittest discover -v
+          else
+            echo "No unittest files found; compileall passed."
+          fi

@@ -1,0 +1,63 @@
+name: Package Publish (PyPI Trusted Publishing & Release)
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      publish_to_pypi:
+        description: 'Publish package to PyPI via OIDC'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  build:
+    name: Build PEP 517 Wheel & Sdist
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build if pyproject.toml exists
+        run: |
+          if [ -f pyproject.toml ]; then
+            python -m pip install --upgrade pip build
+            python -m build --outdir dist/
+            ls -la dist/
+          else
+            mkdir -p dist
+            echo "No pyproject.toml; skipping build."
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi-release-artifacts
+          path: dist/
+
+  publish:
+    name: Publish to PyPI via OIDC Trusted Publishing
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_to_pypi == true || inputs.publish_to_pypi == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pypi-release-artifacts
+          path: dist/
+      - name: Publish to PyPI
+        if: hashFiles('dist/*.whl') != ''
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
